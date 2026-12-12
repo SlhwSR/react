@@ -488,7 +488,7 @@ export let entangledRenderLanes: Lanes = NoLanes;
 // are entangled with. This is what entangledRenderLanes is at the root. It does
 // not change when we enter a hidden subtree, so it does not include the base
 // lanes of that subtree.
-let workInProgressRootEntangledRenderLanes: Lanes = NoLanes;
+export let workInProgressRootEntangledRenderLanes: Lanes = NoLanes;
 
 // Whether to root completed, errored, suspended, etc.
 let workInProgressRootExitStatus: RootExitStatus = RootInProgress;
@@ -753,6 +753,8 @@ let pendingSuspendedViewTransitionReason: null | string = null; // Profiling-onl
 
 // Use these to prevent an infinite loop of nested updates
 const NESTED_UPDATE_LIMIT = 50;
+// A render-phase write can invalidate every synchronous retry without
+// ever committing. The nested commit counter cannot detect that loop.
 let storeRenderRetries = 0;
 let didScheduleStoreInCommit = false;
 let nestedUpdateCount: number = 0;
@@ -3611,7 +3613,7 @@ function completeRoot(
     // flush synchronous work at the end, to avoid factoring hazards like this.
     flushPendingEffects();
   } while (pendingEffectsStatus !== NO_PENDING_EFFECTS);
-  if (enableStore && isStoreRenderInvalid(root)) {
+  if (enableStore && isStoreRenderInvalid(root, entangledLanes)) {
     markRootPinged(root, lanes);
     ensureRootIsScheduled(root);
     return;
@@ -3822,7 +3824,7 @@ function commitRoot(
   // those as finished.
   let remainingLanes = mergeLanes(finishedWork.lanes, finishedWork.childLanes);
   if (enableStore) {
-    remainingLanes |= publishStores(root);
+    remainingLanes |= publishStores(root, entangledLanes);
   }
 
   // Make sure to account for lanes that were updated by a concurrent event
